@@ -164,6 +164,13 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
     <div style="font-size:8px;color:var(--mu);font-family:'Space Mono',monospace;margin-top:2px;">optimizasyon: NNLS ile global seçim → tek sürekli ipe dizilir</div>
   </div>
 
+  <!-- Sparsity / Sis Kesme (yalnızca optimizasyon motorunda etkili) -->
+  <div class="pb pf">
+    <label>Netlik (Sis Kesme): <span id="sparsityVal" style="color:var(--ac)">50</span>%</label>
+    <input type="range" id="sparsity" min="0" max="100" value="50" style="width:100%;margin-top:4px;">
+    <div style="font-size:8px;color:var(--mu);font-family:'Space Mono',monospace;margin-top:2px;">optimizasyon modunda zayıf çizgileri eler → sis azalır, yüz keskinleşir (0=kapalı)</div>
+  </div>
+
   <!-- Merkez Ceza Slider -->
   <div class="pb pf">
     <label>Merkez Cezası: <span id="centerPenVal" style="color:var(--ac)">0</span></label>
@@ -639,10 +646,13 @@ async function runGreedy(pre, params, pfil){
 // ═══════════════════════════════════════════════════════════════
 async function optimizeEuler(pre, params, pfil){
   const {error,lcX,lcY,lcLen,W}=pre;
-  const {MAX_LINES,LINE_WEIGHT,MIN_DIST}=params;
+  const {MAX_LINES,LINE_WEIGHT,MIN_DIST,SPARSITY=0}=params;
   const N=NAILS;
   const a=Math.max(2,LINE_WEIGHT)/255;   // bir sarımın bıraktığı karanlık (0..1)
   const SWEEPS=8;
+  // L1 seyreklik (LASSO soft-threshold): her güncellemede ağırlıktan λ "sarım"
+  // düşülür → katkısı λ'dan az olan zayıf çizgiler 0'a iner = sis temizlenir.
+  const lambda = SPARSITY*1.0;
 
   // Hedef darkness (0..1) ve residual r = b − A·x
   const r=new Float32Array(W*W);
@@ -658,7 +668,7 @@ async function optimizeEuler(pre, params, pfil){
         const xs=lcX[i][j], ys=lcY[i][j];
         let sum=0; for(let k=0;k<len;k++) sum+=r[ys[k]*W+xs[k]];
         const idx=i*N+j, xold=x[idx];
-        let xnew=xold + sum/(a*len); if(xnew<0) xnew=0;
+        let xnew=xold + sum/(a*len) - lambda; if(xnew<0) xnew=0;  // soft-threshold
         const d=xnew-xold;
         if(d!==0){ x[idx]=xnew; const da=a*d; for(let k=0;k<len;k++) r[ys[k]*W+xs[k]]-=da; }
       }
@@ -761,6 +771,7 @@ async function run(){
   const outSz      = parseInt(document.getElementById('outputSize').value);
   const CENTER_PEN = parseInt(document.getElementById('centerPen').value)/100; // 0..1
   const CENTER_RAD = parseInt(document.getElementById('centerRad').value)/100; // 0.15..0.80
+  const SPARSITY   = parseInt(document.getElementById('sparsity').value)/100; // 0..1 (optimizasyon: sis kesme)
   const prepMode   = document.getElementById('prepMode').value;
   const edgeMode   = document.getElementById('edgeMode').value;
   const scoreMode  = document.getElementById('scoreMode').value;
@@ -967,7 +978,7 @@ async function run(){
 
   // ── 10. Hat seçimi: seçilen motora göre ──────────────────
   const pre={error,nailX,nailY,lcX,lcY,lcLen,W,cx,cy,cr};
-  const params={MAX_LINES,LINE_WEIGHT,MIN_DIST,MIN_LOOP,MIN_SCORE,scoreMode,CENTER_PEN,CENTER_RAD};
+  const params={MAX_LINES,LINE_WEIGHT,MIN_DIST,MIN_LOOP,MIN_SCORE,scoreMode,CENTER_PEN,CENTER_RAD,SPARSITY};
   const engine=document.getElementById('engineMode').value;
 
   let seq, seqW;
@@ -1075,6 +1086,9 @@ document.getElementById('centerPen').addEventListener('input',function(){
 });
 document.getElementById('centerRad').addEventListener('input',function(){
   document.getElementById('centerRadVal').textContent=this.value;
+});
+document.getElementById('sparsity').addEventListener('input',function(){
+  document.getElementById('sparsityVal').textContent=this.value;
 });
 // Kırpılmış kare PNG indir — Python motoruna temiz girdi
 document.getElementById('dlCrop').addEventListener('click',()=>{
