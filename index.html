@@ -154,6 +154,16 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;heigh
     <div class="pb pf"><label>Çıktı px</label><input type="number" id="outputSize" value="700" min="400" max="1200" step="100"></div>
   </div>
 
+  <!-- Algoritma Motoru: greedy vs global optimizasyon -->
+  <div class="pb pf">
+    <label>Algoritma Motoru</label>
+    <select id="engineMode">
+      <option value="optimize">Optimizasyon + Euler (global · halkasız)</option>
+      <option value="greedy">Greedy (klasik)</option>
+    </select>
+    <div style="font-size:8px;color:var(--mu);font-family:'Space Mono',monospace;margin-top:2px;">optimizasyon: NNLS ile global seçim → tek sürekli ipe dizilir</div>
+  </div>
+
   <!-- Merkez Ceza Slider -->
   <div class="pb pf">
     <label>Merkez Cezası: <span id="centerPenVal" style="color:var(--ac)">0</span></label>
@@ -544,6 +554,198 @@ function computeScore(total, len, scoreMode){
 }
 
 // ═══════════════════════════════════════════════════════════════
+// MOTOR 1 — GREEDY (klasik, halka önleyici düzeltmelerle)
+// ═══════════════════════════════════════════════════════════════
+async function runGreedy(pre, params, pfil){
+  const {error,nailX,nailY,lcX,lcY,lcLen,W,cx,cy,cr}=pre;
+  const {MAX_LINES,LINE_WEIGHT,MIN_DIST,MIN_LOOP,MIN_SCORE,scoreMode,CENTER_PEN,CENTER_RAD}=params;
+  const N=NAILS;
+
+  const seq=[0];
+  const seqW=[];
+  let cur=0;
+  const recentPins=[];
+
+  // Başlangıç: en yüksek error bölgesine en yakın çivi
+  let maxStartErr=0, bestStart=0;
+  for(let i=0;i<N;i++){
+    let localErr=0;
+    for(let di=-3;di<=3;di++){
+      const xi=Math.max(0,Math.min(W-1,nailX[i]+di));
+      const yi=Math.max(0,Math.min(W-1,nailY[i]));
+      localErr+=error[yi*W+xi];
+    }
+    if(localErr>maxStartErr){ maxStartErr=localErr; bestStart=i; }
+  }
+  seq[0]=bestStart; cur=bestStart;
+
+  for(let step=0;step<MAX_LINES;step++){
+    if(step%100===0){
+      pfil.style.width=((step/MAX_LINES)*100).toFixed(1)+'%';
+      setStatus(`Çiziliyor: ${step}/${MAX_LINES}`,'warn');
+      await sleep(0);
+    }
+    const curWeight=Math.round(getAdaptiveWeight(step,MAX_LINES,LINE_WEIGHT));
+
+    let best=-1, bestScore=-1, bestMean=0;
+    for(let j=0;j<N;j++){
+      if(j===cur) continue;
+      if(Math.min(Math.abs(j-cur),N-Math.abs(j-cur))<MIN_DIST) continue;
+      if(recentPins.indexOf(j)!==-1) continue;
+      const len=lcLen[cur][j];
+      if(len===0) continue;
+      const xs=lcX[cur][j], ys=lcY[cur][j];
+      let total=0;
+      for(let k=0;k<len;k++) total+=error[ys[k]*W+xs[k]];
+      const mean=total/len;
+      let sc=computeScore(total,len,scoreMode);
+      if(CENTER_PEN>0){
+        const x0=nailX[cur], y0=nailY[cur], x1=nailX[j], y1=nailY[j];
+        const ldx=x1-x0, ldy=y1-y0, ll=Math.sqrt(ldx*ldx+ldy*ldy);
+        if(ll>0){
+          const d=Math.abs((cy-y0)*ldx-(cx-x0)*ldy)/ll;
+          const prox=d/cr;
+          if(prox<CENTER_RAD){ const pen=1-prox/CENTER_RAD; sc*=1-CENTER_PEN*pen; }
+        }
+      }
+      if(sc>bestScore){ bestScore=sc; best=j; bestMean=mean; }
+    }
+    if(best===-1 || bestMean<MIN_SCORE) break;
+
+    const xs=lcX[cur][best], ys=lcY[cur][best], len=lcLen[cur][best];
+    for(let k=0;k<len;k++){ const idx=ys[k]*W+xs[k]; error[idx]=Math.max(0,error[idx]-curWeight); }
+    seq.push(best); seqW.push(curWeight); cur=best;
+    recentPins.push(best);
+    if(recentPins.length>MIN_LOOP) recentPins.shift();
+  }
+  return {seq,seqW};
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MOTOR 2 — OPTİMİZASYON (NNLS) + EULER YOLU
+//
+//  Greedy "her adımda en koyu hattı kap" der → yerel açgözlülük →
+//  merkez birikir → halka. Bu motor bunun yerine TÜM kirişlerin
+//  ağırlığını GLOBAL olarak çözer:
+//
+//       min ‖ A·x − b ‖²   ,   x ≥ 0
+//
+//  A = kiriş–piksel kapsama matrisi, b = hedef karanlık, x = her
+//  kirişin (sarım) ağırlığı. Koordinat-inişi (Gauss–Seidel) ile
+//  çözülür; hiçbir bölge yapısal olarak fazla seçilmez → halka yok.
+//
+//  Çözüm "hangi çift kaç kez" listesidir; fiziksel yapım için bunu
+//  Hierholzer ile TEK SÜREKLİ Euler yoluna (çivi sırası) çeviririz.
+// ═══════════════════════════════════════════════════════════════
+async function optimizeEuler(pre, params, pfil){
+  const {error,lcX,lcY,lcLen,W}=pre;
+  const {MAX_LINES,LINE_WEIGHT,MIN_DIST}=params;
+  const N=NAILS;
+  const a=Math.max(2,LINE_WEIGHT)/255;   // bir sarımın bıraktığı karanlık (0..1)
+  const SWEEPS=8;
+
+  // Hedef darkness (0..1) ve residual r = b − A·x
+  const r=new Float32Array(W*W);
+  for(let i=0;i<W*W;i++) r[i]=error[i]/255;
+  const x=new Float32Array(N*N);         // pair (i<j) sürekli ağırlık
+
+  // ── Koordinat-inişi NNLS ──
+  for(let s=0;s<SWEEPS;s++){
+    for(let i=0;i<N;i++){
+      for(let j=i+1;j<N;j++){
+        const cd=Math.min(j-i,N-(j-i)); if(cd<MIN_DIST) continue;
+        const len=lcLen[i][j]; if(!len) continue;
+        const xs=lcX[i][j], ys=lcY[i][j];
+        let sum=0; for(let k=0;k<len;k++) sum+=r[ys[k]*W+xs[k]];
+        const idx=i*N+j, xold=x[idx];
+        let xnew=xold + sum/(a*len); if(xnew<0) xnew=0;
+        const d=xnew-xold;
+        if(d!==0){ x[idx]=xnew; const da=a*d; for(let k=0;k<len;k++) r[ys[k]*W+xs[k]]-=da; }
+      }
+      if(i%20===0){
+        pfil.style.width=(((s+i/N)/SWEEPS)*100).toFixed(1)+'%';
+        setStatus(`Optimizasyon ${s+1}/${SWEEPS}…`,'warn');
+        await sleep(0);
+      }
+    }
+  }
+
+  // residual'ı istatistik için error'a geri yaz
+  for(let i=0;i<W*W;i++){ let v=r[i]*255; error[i]= v<0?0:(v>255?255:v); }
+
+  // ── Sürekli ağırlık → tam sarım sayısı (toplam MAX_LINES'i aşmaz) ──
+  let rawTotal=0;
+  for(let i=0;i<N;i++) for(let j=i+1;j<N;j++) rawTotal+=x[i*N+j];
+  const scale = rawTotal>MAX_LINES ? MAX_LINES/rawTotal : 1;
+
+  const m=new Int32Array(N*N);   // simetrik sarım sayısı (multigraf)
+  let E=0;
+  for(let i=0;i<N;i++) for(let j=i+1;j<N;j++){
+    const n=Math.round(x[i*N+j]*scale);
+    if(n>0){ m[i*N+j]=n; m[j*N+i]=n; E+=n; }
+  }
+
+  if(E===0) return {seq:[0], seqW:[]};
+
+  setStatus(`Euler yolu kuruluyor (${E} sarım)…`,'warn'); await sleep(5);
+
+  // Kullanılan düğümler
+  const used=[];
+  for(let i=0;i<N;i++){ let deg=0; for(let j=0;j<N;j++) deg+=m[i*N+j]; if(deg>0) used.push(i); }
+  const circDist=(u,v)=>Math.min(Math.abs(u-v),N-Math.abs(u-v));
+
+  // ── 1) Bağlantılılık: ayrık bileşenleri en yakın düğümlerden köprüle ──
+  const parent=new Int32Array(N); for(let i=0;i<N;i++) parent[i]=i;
+  const find=v=>{ while(parent[v]!==v){ parent[v]=parent[parent[v]]; v=parent[v]; } return v; };
+  const uni=(av,bv)=>{ const ra=find(av),rb=find(bv); if(ra!==rb) parent[ra]=rb; };
+  for(let i=0;i<N;i++) for(let j=i+1;j<N;j++) if(m[i*N+j]>0) uni(i,j);
+  let comps=[...new Set(used.map(find))];
+  let guard=0;
+  while(comps.length>1 && guard++<N){
+    const c0=comps[0];
+    const g0=used.filter(v=>find(v)===c0);
+    const gO=used.filter(v=>find(v)!==c0);
+    let bd=1e9,bu=-1,bv=-1;
+    for(const u of g0) for(const v of gO){ const d=circDist(u,v); if(d<bd){bd=d;bu=u;bv=v;} }
+    m[bu*N+bv]++; m[bv*N+bu]++; E++; uni(bu,bv);
+    comps=[...new Set(used.map(find))];
+  }
+
+  // ── 2) Parite: tüm dereceleri çift yap (kapalı Euler turu) ──
+  let odd=[];
+  for(const v of used){ let deg=0; for(let j=0;j<N;j++) deg+=m[v*N+j]; if(deg&1) odd.push(v); }
+  while(odd.length){
+    const u=odd.pop();
+    let degu=0; for(let j=0;j<N;j++) degu+=m[u*N+j];
+    if(!(degu&1)) continue;                 // başka eşleşmeyle zaten çiftlenmiş
+    let bd=1e9,bv=-1;
+    for(const v of odd){ const d=circDist(u,v); if(d<bd){bd=d;bv=v;} }
+    if(bv<0){ for(const v of used){ if(v===u) continue; const d=circDist(u,v); if(d<bd){bd=d;bv=v;} } }
+    if(bv<0) break;
+    m[u*N+bv]++; m[bv*N+u]++; E++;
+    const vi=odd.indexOf(bv); if(vi>=0) odd.splice(vi,1);
+  }
+
+  // ── 3) Hierholzer (iteratif) → tek sürekli yol ──
+  let start=used[0];
+  const ptr=new Int32Array(N);
+  const stack=[start], path=[];
+  while(stack.length){
+    const v=stack[stack.length-1];
+    let p=ptr[v], u=-1;
+    while(p<N){ if(m[v*N+p]>0){ u=p; break; } p++; }
+    ptr[v]=p;
+    if(u===-1){ path.push(v); stack.pop(); }
+    else { m[v*N+u]--; m[u*N+v]--; stack.push(u); }
+  }
+  path.reverse();
+
+  const seq = path.length>1 ? path : [start];
+  const seqW = new Array(Math.max(0,seq.length-1)).fill(LINE_WEIGHT);
+  return {seq,seqW};
+}
+
+// ═══════════════════════════════════════════════════════════════
 // ANA ALGORİTMA
 // ═══════════════════════════════════════════════════════════════
 async function run(){
@@ -564,7 +766,8 @@ async function run(){
   const scoreMode  = document.getElementById('scoreMode').value;
 
   // Info panel güncelle
-  document.getElementById('infoScore').textContent=scoreMode;
+  const engineLabel=document.getElementById('engineMode').value==='optimize'?'NNLS+Euler':'greedy';
+  document.getElementById('infoScore').textContent=engineLabel+' · '+scoreMode;
   document.getElementById('infoPrep').textContent=prepMode;
   document.getElementById('infoEdge').textContent=edgeMode;
   document.getElementById('infoAdapt').textContent=adaptiveMode?'Açık':'Kapalı';
@@ -762,89 +965,22 @@ async function run(){
     if(i%30===0){ setStatus(`Önbellek: %${Math.round(i/NAILS*100)}…`,'warn'); await sleep(0); }
   }
 
-  // ── 10. Greedy Algoritma ─────────────────────────────────
-  setStatus('Algoritma başlatılıyor…','warn');
-  await sleep(10);
+  // ── 10. Hat seçimi: seçilen motora göre ──────────────────
+  const pre={error,nailX,nailY,lcX,lcY,lcLen,W,cx,cy,cr};
+  const params={MAX_LINES,LINE_WEIGHT,MIN_DIST,MIN_LOOP,MIN_SCORE,scoreMode,CENTER_PEN,CENTER_RAD};
+  const engine=document.getElementById('engineMode').value;
 
-  const seq=[0];
-  const seqW=[];          // her çizginin optimizasyonda kullandığı ağırlık → render birebir eşleşir
-  let cur=0;
-  const recentPins=[];
-
-  // Başlangıç: en yüksek error bölgesine en yakın çivi
-  let maxStartErr=0, bestStart=0;
-  for(let i=0;i<NAILS;i++){
-    let localErr=0;
-    for(let di=-3;di<=3;di++){
-      const xi=Math.max(0,Math.min(W-1,nailX[i]+di));
-      const yi=Math.max(0,Math.min(W-1,nailY[i]));
-      localErr+=error[yi*W+xi];
-    }
-    if(localErr>maxStartErr){ maxStartErr=localErr; bestStart=i; }
-  }
-  seq[0]=bestStart; cur=bestStart;
-
-  for(let step=0;step<MAX_LINES;step++){
-    if(step%100===0){
-      pfil.style.width=((step/MAX_LINES)*100).toFixed(1)+'%';
-      setStatus(`Çiziliyor: ${step}/${MAX_LINES}`,'warn');
-      await sleep(0);
-    }
-
-    const curWeight=Math.round(getAdaptiveWeight(step,MAX_LINES,LINE_WEIGHT));
-
-    let best=-1, bestScore=-1, bestMean=0;
-    for(let j=0;j<NAILS;j++){
-      if(j===cur) continue;
-      if(Math.min(Math.abs(j-cur),NAILS-Math.abs(j-cur))<MIN_DIST) continue;
-      if(recentPins.indexOf(j)!==-1) continue;
-
-      const len=lcLen[cur][j];
-      if(len===0) continue;
-
-      const xs=lcX[cur][j], ys=lcY[cur][j];
-      let total=0;
-      for(let k=0;k<len;k++){
-        total+=error[ys[k]*W+xs[k]];
-      }
-
-      const mean=total/len;                  // hattın gerçek ortalama karanlığı (0-255)
-      let sc=computeScore(total,len,scoreMode);
-
-      // Ayarlanabilir merkez cezası (genelde 0)
-      if(CENTER_PEN>0){
-        const x0=nailX[cur], y0=nailY[cur], x1=nailX[j], y1=nailY[j];
-        const ldx=x1-x0, ldy=y1-y0, ll=Math.sqrt(ldx*ldx+ldy*ldy);
-        if(ll>0){
-          const d=Math.abs((cy-y0)*ldx-(cx-x0)*ldy)/ll;
-          const prox=d/cr;
-          if(prox<CENTER_RAD){
-            const pen=1-prox/CENTER_RAD;
-            sc *= 1 - CENTER_PEN*pen;
-          }
-        }
-      }
-
-      if(sc>bestScore){ bestScore=sc; best=j; bestMean=mean; }
-    }
-
-    // ⭐ DURMA ÖLÇÜTÜ: en iyi çizginin ORTALAMA karanlığı eşiğin altındaysa dur.
-    // Skor moduna bağımsız (her zaman 0-255 ortalama). Kalan düz/boş bölgelere
-    // gereksiz çizgi atılmasını = MERKEZ HALKALARINI engeller.
-    if(best===-1 || bestMean<MIN_SCORE) break;
-
-    // Kazanan çizgiyi error'dan düş
-    const xs=lcX[cur][best], ys=lcY[cur][best], len=lcLen[cur][best];
-    for(let k=0;k<len;k++){
-      const idx=ys[k]*W+xs[k];
-      error[idx]=Math.max(0,error[idx]-curWeight);
-    }
-
-    seq.push(best);
-    seqW.push(curWeight);
-    cur=best;
-    recentPins.push(best);
-    if(recentPins.length>MIN_LOOP) recentPins.shift();
+  let seq, seqW;
+  if(engine==='optimize'){
+    setStatus('Optimizasyon (NNLS coordinate descent)…','warn');
+    await sleep(10);
+    const res=await optimizeEuler(pre, params, pfil);
+    seq=res.seq; seqW=res.seqW;
+  }else{
+    setStatus('Greedy algoritma…','warn');
+    await sleep(10);
+    const res=await runGreedy(pre, params, pfil);
+    seq=res.seq; seqW=res.seqW;
   }
 
   nailSeq=seq;
