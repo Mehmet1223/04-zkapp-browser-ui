@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>String Art Studio — v5.1 (Halka önleyici)</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;800&display=swap');
+:root{
+  --bg:#0a0a0f;--s:#12121a;--b:#2a2a40;--ac:#e8d5a3;--tx:#e8e8f0;--mu:#6a6a88;
+  --green:#7ec880;--warn:#e8d5a3;--err:#e87070;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{background:var(--bg);color:var(--tx);font-family:'Syne',sans-serif;min-height:100vh;overflow-x:hidden;}
+header{padding:13px 22px;border-bottom:1px solid var(--b);display:flex;align-items:center;gap:10px;background:var(--s);flex-wrap:wrap;}
+.logo{font-family:'Space Mono',monospace;font-size:11px;font-weight:700;letter-spacing:3px;color:var(--ac);}
+.fb{font-family:'Space Mono',monospace;font-size:9px;padding:3px 8px;background:#161600;border:1px solid #4a4a10;color:#d4d460;border-radius:2px;letter-spacing:1px;}
+.badge-new{background:#001a0a;border:1px solid #1a5a20;color:#70c880;}
+.layout{display:grid;grid-template-columns:300px 1fr 280px;height:calc(100vh - 51px);}
+.panel{background:var(--s);overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:11px;}
+.lp{border-right:1px solid var(--b);}
+.rp{border-left:1px solid var(--b);}
+.pt{font-size:9px;letter-spacing:3px;text-transform:uppercase;color:var(--mu);font-family:'Space Mono',monospace;padding-bottom:7px;border-bottom:1px solid var(--b);}
+.upload{border:1.5px dashed var(--b);border-radius:7px;padding:18px 12px;text-align:center;cursor:pointer;background:var(--bg);position:relative;transition:border-color .2s;}
+.upload:hover{border-color:var(--ac);}
+.upload input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;}
+.ui{font-size:22px;display:block;margin-bottom:4px;}
+.ut{font-size:11px;color:var(--mu);}
+.ut strong{color:var(--ac);display:block;font-size:12px;margin-bottom:2px;}
+.cropw{display:none;}
+.cropw.on{display:block;}
+.ctitle{font-size:9px;letter-spacing:2px;color:var(--mu);font-family:'Space Mono',monospace;margin-bottom:7px;text-transform:uppercase;}
+.cbox{position:relative;width:100%;padding-bottom:100%;border-radius:6px;border:1px solid var(--b);overflow:hidden;cursor:grab;background:#050505;}
+.cbox:active{cursor:grabbing;}
+#cropCanvas{position:absolute;inset:0;width:100%;height:100%;}
+.ccirc{position:absolute;inset:0;border-radius:50%;border:2px solid var(--ac);box-shadow:0 0 0 9999px rgba(0,0,0,.62);pointer-events:none;}
+.zrow{display:flex;align-items:center;gap:7px;margin-top:7px;}
+.zl{font-size:9px;color:var(--mu);font-family:'Space Mono',monospace;width:24px;}
+input[type=range]{flex:1;-webkit-appearance:none;height:3px;background:var(--b);border-radius:2px;outline:none;cursor:pointer;}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;background:var(--ac);border-radius:50%;}
+.zv{font-size:9px;color:var(--ac);font-family:'Space Mono',monospace;width:28px;text-align:right;}
+.ibox{background:#0d0d00;border:1px solid #3a3a10;border-radius:5px;padding:9px 11px;}
+.ir{display:flex;justify-content:space-between;margin-bottom:3px;}
+.ir:last-child{margin-bottom:0;}
+.il{font-size:9px;color:#888;font-family:'Space Mono',monospace;}
+.iv{font-size:9px;color:#d4d460;font-family:'Space Mono',monospace;font-weight:700;}
+.pg{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.pb{background:var(--bg);border:1px solid var(--b);border-radius:5px;padding:8px 10px;}
+.pb label{font-size:8px;letter-spacing:2px;color:var(--mu);text-transform:uppercase;font-family:'Space Mono',monospace;display:block;margin-bottom:3px;}
+.pb input,.pb select{background:transparent;border:none;color:var(--ac);font-family:'Space Mono',monospace;font-size:13px;font-weight:700;width:100%;outline:none;}
+.pb select{cursor:pointer;}
+.pb select option{background:#1a1a2a;color:var(--ac);}
+.pb input::-webkit-inner-spin-button{display:none;}
+.pf{grid-column:1/-1;}
+.cr{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;}
+.sw{width:21px;height:21px;border-radius:50%;border:2px solid transparent;cursor:pointer;transition:transform .14s,border-color .14s;}
+.sw:hover{transform:scale(1.2);}
+.sw.sel{border-color:var(--ac);}
+.tr{display:flex;align-items:center;gap:9px;padding:7px 10px;background:var(--bg);border:1px solid var(--b);border-radius:5px;cursor:pointer;user-select:none;}
+.tb{width:27px;height:14px;background:var(--b);border-radius:7px;position:relative;transition:background .2s;flex-shrink:0;}
+.tb.on{background:var(--ac);}
+.tk{position:absolute;top:2px;left:2px;width:10px;height:10px;background:#fff;border-radius:50%;transition:left .2s;}
+.tb.on .tk{left:15px;}
+.tl{font-size:10px;color:var(--tx);}
+.runbtn{width:100%;padding:12px;background:var(--ac);color:var(--bg);border:none;border-radius:5px;font-family:'Space Mono',monospace;font-size:10px;font-weight:700;letter-spacing:3px;text-transform:uppercase;cursor:pointer;transition:all .2s;}
+.runbtn:hover{background:#fff0c8;transform:translateY(-1px);}
+.runbtn:disabled{opacity:.35;cursor:not-allowed;transform:none;}
+.dlbtn{width:100%;padding:9px;background:transparent;border:1px solid var(--ac);color:var(--ac);border-radius:5px;font-family:'Space Mono',monospace;font-size:9px;font-weight:700;letter-spacing:2px;text-transform:uppercase;cursor:pointer;transition:all .2s;}
+.dlbtn:hover{background:var(--ac);color:var(--bg);}
+.dlbtn:disabled{opacity:.25;cursor:not-allowed;}
+.pbar{width:100%;height:3px;background:var(--b);border-radius:2px;overflow:hidden;display:none;}
+.pbar.on{display:block;}
+.pf2{height:100%;background:var(--ac);width:0%;transition:width .06s;}
+.slog{font-family:'Space Mono',monospace;font-size:9px;color:var(--mu);background:var(--bg);border:1px solid var(--b);border-radius:4px;padding:6px 9px;min-height:30px;line-height:1.7;}
+.ok{color:var(--green);}.warn{color:var(--warn);}
+.center{display:flex;flex-direction:column;align-items:center;justify-content:center;background:var(--bg);overflow:hidden;padding:20px;gap:12px;}
+.hint{display:flex;flex-direction:column;align-items:center;justify-content:center;}
+.hint.hide{display:none;}
+.hc{width:180px;height:180px;border-radius:50%;border:1.5px dashed var(--b);display:flex;align-items:center;justify-content:center;flex-direction:column;gap:7px;}
+.ht{font-size:11px;color:var(--mu);text-align:center;line-height:1.6;}
+#mainCanvas{border-radius:50%;display:block;border:2px solid var(--b);}
+.canvas-wrap{position:relative;display:inline-block;}
+#previewCanvas{position:absolute;top:0;left:0;border-radius:50%;opacity:0;pointer-events:none;transition:opacity .3s;}
+#previewCanvas.show{opacity:1;}
+.sg{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+.sb{background:var(--bg);border:1px solid var(--b);border-radius:5px;padding:9px 11px;}
+.sl{font-size:8px;letter-spacing:2px;color:var(--mu);text-transform:uppercase;font-family:'Space Mono',monospace;margin-bottom:3px;}
+.sv{font-family:'Space Mono',monospace;font-size:18px;font-weight:700;color:var(--ac);}
+.ss{font-size:9px;color:var(--mu);margin-top:1px;}
+.seqbox{background:var(--bg);border:1px solid var(--b);border-radius:5px;padding:9px;max-height:140px;overflow-y:auto;}
+.seqtxt{font-family:'Space Mono',monospace;font-size:8px;color:var(--mu);line-height:1.9;word-break:break-all;}
+.seqtxt span{color:var(--ac);}
+.qual-bar{width:100%;height:6px;background:var(--b);border-radius:3px;overflow:hidden;margin-top:4px;}
+.qual-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#e87070,#e8d5a3,#7ec880);transition:width 1s ease;}
+.section-label{font-size:8px;letter-spacing:2px;color:var(--mu);text-transform:uppercase;font-family:'Space Mono',monospace;}
+::-webkit-scrollbar{width:3px;}
+::-webkit-scrollbar-track{background:var(--bg);}
+::-webkit-scrollbar-thumb{background:var(--b);border-radius:2px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">⬡ String Art Studio</div>
+  <div class="fb">240 ÇİVİ</div>
+  <div class="fb">5.08mm PIN</div>
+  <div class="fb">İP NO:120</div>
+  <div class="fb">Ø ≈387mm</div>
+  <div class="fb badge-new">v5.1 HALKA ÖNLEYİCİ</div>
+  <div style="margin-left:auto;font-family:'Space Mono',monospace;font-size:9px;color:var(--mu)">Birsak+Roy+DanAla</div>
+</header>
+
+<div class="layout">
+
+<!-- SOL PANELi -->
+<div class="panel lp">
+  <div class="pt">Fotoğraf &amp; Alan Seçimi</div>
+  <div class="upload" id="uploadZone">
+    <input type="file" id="fileInput" accept="image/*">
+    <span class="ui">🖼</span>
+    <div class="ut"><strong>Fotoğraf Yükle</strong>JPG · PNG · WebP</div>
+  </div>
+
+  <div class="cropw" id="cropWrap">
+    <div class="ctitle">Alan Seç · Sürükle · Zoom</div>
+    <div class="cbox" id="cropBox">
+      <canvas id="cropCanvas"></canvas>
+      <div class="ccirc"></div>
+    </div>
+    <div class="zrow">
+      <span class="zl">ZOOM</span>
+      <input type="range" id="zoomSlider" min="100" max="500" value="100">
+      <span class="zv" id="zoomVal">1.0×</span>
+    </div>
+    <div style="margin-top:4px;font-size:8px;color:var(--mu);font-family:'Space Mono',monospace;">
+      Sürükle: kaydır &nbsp;·&nbsp; Tekerlek: zoom
+    </div>
+  </div>
+
+  <div class="pt">Fiziksel Sabitler</div>
+  <div class="ibox">
+    <div class="ir"><span class="il">Çivi Sayısı</span><span class="iv">240 adet</span></div>
+    <div class="ir"><span class="il">Pin Aralığı</span><span class="iv">5.08 mm</span></div>
+    <div class="ir"><span class="il">İp No</span><span class="iv">120 (≈0.21mm)</span></div>
+    <div class="ir"><span class="il">Daire Çapı</span><span class="iv">≈387 mm</span></div>
+  </div>
+
+  <div class="pt">Algoritma Ayarları</div>
+  <div class="pg">
+    <div class="pb"><label>İp Katmanı</label><input type="number" id="maxLines" value="4000" min="500" max="8000"></div>
+    <div class="pb"><label>Line Weight</label><input type="number" id="lineWeight" value="22" min="5" max="60"></div>
+    <div class="pb"><label>Min Mesafe</label><input type="number" id="minDist" value="20" min="5" max="80"></div>
+    <div class="pb"><label>Min Loop</label><input type="number" id="minLoop" value="3" min="0" max="20"></div>
+    <div class="pb"><label>Min Skor</label><input type="number" id="minScore" value="14" min="0" max="120"></div>
+    <div class="pb pf"><label>Çıktı px</label><input type="number" id="outputSize" value="700" min="400" max="1200" step="100"></div>
+  </div>
+
+  <!-- Merkez Ceza Slider -->
+  <div class="pb pf">
+    <label>Merkez Cezası: <span id="centerPenVal" style="color:var(--ac)">0</span></label>
+    <input type="range" id="centerPen" min="0" max="100" value="0" style="width:100%;margin-top:4px;">
+    <div style="font-size:8px;color:var(--mu);font-family:'Space Mono',monospace;margin-top:2px;">0=kapalı · merkezden geçen çizgiler bastırılır (genelde gerekmez)</div>
+  </div>
+
+  <!-- Ceza Bölgesi Genişliği -->
+  <div class="pb pf">
+    <label>Ceza Alanı Genişliği: <span id="centerRadVal" style="color:var(--ac)">45</span>%</label>
+    <input type="range" id="centerRad" min="15" max="80" value="45" style="width:100%;margin-top:4px;">
+    <div style="font-size:8px;color:var(--mu);font-family:'Space Mono',monospace;margin-top:2px;">cezanın kapladığı merkez alanın büyüklüğü</div>
+  </div>
+
+  <!-- YENİ: Ön İşleme Modu -->
+  <div class="pt">Ön İşleme Modu</div>
+  <div class="pb pf">
+    <label>Görüntü Modu</label>
+    <select id="prepMode">
+      <option value="portrait">Portre (Yüz)</option>
+      <option value="general">Genel</option>
+      <option value="highcontrast">Yüksek Kontrast</option>
+    </select>
+  </div>
+
+  <!-- YENİ: Kenar Güçlendirme -->
+  <div class="pb pf">
+    <label>Kenar Güçlendirme</label>
+    <select id="edgeMode">
+      <option value="medium">Orta (×1.4)</option>
+      <option value="off">Kapalı</option>
+      <option value="light">Hafif (×1.2)</option>
+      <option value="strong">Güçlü (×1.8)</option>
+    </select>
+  </div>
+
+  <!-- Skor Stratejisi — varsayılan ORTALAMA (halka önleyici) -->
+  <div class="pb pf">
+    <label>Skor Stratejisi</label>
+    <select id="scoreMode">
+      <option value="mean">Ortalama · total/len (Halka önleyici)</option>
+      <option value="sqrt">√Uzunluk (Dengeli, merkez ağır)</option>
+      <option value="squared">Kare Hata (Kontur, halka riskli)</option>
+    </select>
+  </div>
+
+  <div class="pb">
+    <label>İp Rengi</label>
+    <div class="cr" id="colorRow">
+      <div class="sw sel" style="background:#0d0d0d" data-c="#0d0d0d"></div>
+      <div class="sw" style="background:#1a0000" data-c="#1a0000"></div>
+      <div class="sw" style="background:#1a0f00" data-c="#1a0f00"></div>
+      <div class="sw" style="background:#001008" data-c="#001008"></div>
+      <div class="sw" style="background:#00001a" data-c="#00001a"></div>
+      <div class="sw" style="background:#100018" data-c="#100018"></div>
+      <div class="sw" style="background:#ffffff" data-c="#ffffff"></div>
+      <input type="color" id="customColor" value="#0d0d0d" style="width:21px;height:21px;border-radius:50%;border:2px solid var(--b);cursor:pointer;padding:0;background:none;">
+    </div>
+  </div>
+
+  <div class="tr" id="nailRow">
+    <div class="tb on" id="nailTb"><div class="tk"></div></div>
+    <span class="tl">Çivileri Göster</span>
+  </div>
+  <div class="tr" id="invRow">
+    <div class="tb" id="invTb"><div class="tk"></div></div>
+    <span class="tl">Ters (beyaz ip / siyah zemin)</span>
+  </div>
+
+  <!-- Adaptive Line Weight -->
+  <div class="tr" id="adaptRow">
+    <div class="tb on" id="adaptTb"><div class="tk"></div></div>
+    <span class="tl">Adaptif Ağırlık (ileri adımlarda azalt)</span>
+  </div>
+
+  <div class="pbar" id="pbar"><div class="pf2" id="pfill"></div></div>
+  <button class="runbtn" id="runBtn" disabled>▶ OLUŞTUR</button>
+  <div class="slog" id="slog">Fotoğraf yüklemesini bekliyor…</div>
+</div>
+
+<!-- ORTA -->
+<div class="center">
+  <div class="hint" id="hint">
+    <div class="hc"><span style="font-size:26px">🧵</span><div class="ht">Fotoğraf yükle<br>ve başlat</div></div>
+  </div>
+  <div class="canvas-wrap">
+    <canvas id="mainCanvas" width="700" height="700"></canvas>
+    <canvas id="previewCanvas" width="700" height="700"></canvas>
+  </div>
+  <div style="font-family:'Space Mono',monospace;font-size:9px;color:var(--mu);text-align:center;" id="qualLabel"></div>
+  <div class="qual-bar" id="qualBar" style="display:none;width:300px;">
+    <div class="qual-fill" id="qualFill" style="width:0%"></div>
+  </div>
+</div>
+
+<!-- SAĞ -->
+<div class="panel rp">
+  <div class="pt">Sonuçlar</div>
+  <div class="sg">
+    <div class="sb"><div class="sl">Çizgi</div><div class="sv" id="stL">—</div><div class="ss">adet</div></div>
+    <div class="sb"><div class="sl">İp</div><div class="sv" id="stM">—</div><div class="ss">metre</div></div>
+    <div class="sb"><div class="sl">Süre</div><div class="sv" id="stT">—</div><div class="ss">saniye</div></div>
+    <div class="sb"><div class="sl">Yoğunluk</div><div class="sv" id="stD">—</div><div class="ss">çizgi/çivi</div></div>
+  </div>
+  <div class="sb"><div class="sl">Fiziksel</div><div style="font-family:'Space Mono',monospace;font-size:10px;color:#a3c4e8;margin-top:4px;line-height:1.7" id="stP">—</div></div>
+
+  <!-- Hata Skoru -->
+  <div class="sb">
+    <div class="sl">Residual Error</div>
+    <div class="sv" id="stErr">—</div>
+    <div class="ss">düşük = daha iyi</div>
+  </div>
+
+  <div class="pt">Algoritma Detayları</div>
+  <div class="ibox" id="algoInfo">
+    <div class="ir"><span class="il">Skor Modu</span><span class="iv" id="infoScore">—</span></div>
+    <div class="ir"><span class="il">Ön İşleme</span><span class="iv" id="infoPrep">—</span></div>
+    <div class="ir"><span class="il">Kenar Boost</span><span class="iv" id="infoEdge">—</span></div>
+    <div class="ir"><span class="il">Adaptif</span><span class="iv" id="infoAdapt">—</span></div>
+    <div class="ir"><span class="il">Çalışma px</span><span class="iv" id="infoW">500×500</span></div>
+  </div>
+
+  <div class="pt">Çivi Sırası</div>
+  <div class="seqbox"><div class="seqtxt" id="seqS">Henüz hesaplanmadı.</div></div>
+  <div class="pt">Tam Sıra</div>
+  <div class="seqbox" style="max-height:80px;"><div class="seqtxt" id="seqF" style="font-size:7px;color:#333">—</div></div>
+
+  <button class="dlbtn" id="dlPng" disabled>⬇ PNG İNDİR</button>
+  <button class="dlbtn" id="dlTxt" disabled>⬇ ÇİVİ SIRASI TXT</button>
+  <button class="dlbtn" id="dlSvg" disabled>⬇ SVG (GERÇEK MM)</button>
+  <button class="dlbtn" id="dlCrop" style="border-color:#70c880;color:#70c880;">⬇ KIRPILMIŞ PNG (PYTHON İÇİN)</button>
+</div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// FİZİKSEL SABİTLER
+// ═══════════════════════════════════════════════════════════════
+const NAILS     = 240;
+const PIN_MM    = 5.08;
+const THREAD_NO = 120;
+const THREAD_D  = 25 / THREAD_NO;         // 0.208 mm
+const DIAM_MM   = (NAILS * PIN_MM) / Math.PI; // ~388mm
+const RAD_MM    = DIAM_MM / 2;
+
+let srcImg=null, nailSeq=[], threadColor='#0d0d0d';
+let showNails=true, invertMode=false, running=false, adaptiveMode=true;
+let cropScale=1, cropOX=0, cropOY=0, cropDrag=false, cropDS={}, cropSize=0;
+
+const cropCanvas=document.getElementById('cropCanvas');
+const cropCtx=cropCanvas.getContext('2d');
+const mainCanvas=document.getElementById('mainCanvas');
+const mainCtx=mainCanvas.getContext('2d');
+const previewCanvas=document.getElementById('previewCanvas');
+const previewCtx=previewCanvas.getContext('2d');
+
+// ─── Upload ─────────────────────────────────────────────────────
+document.getElementById('fileInput').addEventListener('change',e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader();
+  rd.onload=ev=>{
+    const img=new Image();
+    img.onload=()=>{
+      srcImg=img;
+      initCrop();
+      document.getElementById('cropWrap').classList.add('on');
+      document.getElementById('runBtn').disabled=false;
+      setStatus('Yüklendi.','ok');
+    };
+    img.src=ev.target.result;
+  };
+  rd.readAsDataURL(f);
+});
+
+function initCrop(){
+  const box=document.getElementById('cropBox');
+  cropSize=box.clientWidth||270;
+  cropCanvas.width=cropCanvas.height=cropSize;
+  cropScale=1; cropOX=cropOY=0;
+  document.getElementById('zoomSlider').value=100;
+  document.getElementById('zoomVal').textContent='1.0×';
+  drawCrop();
+}
+
+function getCropRect(){
+  const dim=Math.min(srcImg.width,srcImg.height);
+  const offX=(srcImg.width-dim)/2;
+  const offY=(srcImg.height-dim)/2;
+  const vd=dim/cropScale;
+  const sx=offX+(dim-vd)/2+cropOX;
+  const sy=offY+(dim-vd)/2+cropOY;
+  return{sx,sy,sw:vd,sh:vd};
+}
+
+function drawCrop(){
+  if(!srcImg) return;
+  const{sx,sy,sw,sh}=getCropRect();
+  cropCtx.clearRect(0,0,cropSize,cropSize);
+  cropCtx.drawImage(srcImg,
+    Math.max(0,sx),Math.max(0,sy),
+    Math.min(srcImg.width-Math.max(0,sx),sw),
+    Math.min(srcImg.height-Math.max(0,sy),sh),
+    0,0,cropSize,cropSize);
+}
+
+document.getElementById('zoomSlider').addEventListener('input',function(){
+  cropScale=this.value/100;
+  document.getElementById('zoomVal').textContent=cropScale.toFixed(1)+'×';
+  drawCrop();
+});
+const cb=document.getElementById('cropBox');
+cb.addEventListener('mousedown',e=>{cropDrag=true;cropDS={x:e.clientX,y:e.clientY,ox:cropOX,oy:cropOY};});
+document.addEventListener('mousemove',e=>{
+  if(!cropDrag) return;
+  const dim=Math.min(srcImg.width,srcImg.height),vd=dim/cropScale;
+  cropOX=cropDS.ox-(e.clientX-cropDS.x)/cropSize*vd;
+  cropOY=cropDS.oy-(e.clientY-cropDS.y)/cropSize*vd;
+  drawCrop();
+});
+document.addEventListener('mouseup',()=>{cropDrag=false;});
+cb.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const sl=document.getElementById('zoomSlider');
+  let v=parseInt(sl.value)-Math.sign(e.deltaY)*12;
+  v=Math.max(100,Math.min(500,v)); sl.value=v;
+  cropScale=v/100;
+  document.getElementById('zoomVal').textContent=cropScale.toFixed(1)+'×';
+  drawCrop();
+},{passive:false});
+cb.addEventListener('touchstart',e=>{if(e.touches.length===1){cropDrag=true;cropDS={x:e.touches[0].clientX,y:e.touches[0].clientY,ox:cropOX,oy:cropOY};}},{passive:true});
+cb.addEventListener('touchmove',e=>{
+  if(!cropDrag||e.touches.length!==1) return;
+  const dim=Math.min(srcImg.width,srcImg.height),vd=dim/cropScale;
+  cropOX=cropDS.ox-(e.touches[0].clientX-cropDS.x)/cropSize*vd;
+  cropOY=cropDS.oy-(e.touches[0].clientY-cropDS.y)/cropSize*vd;
+  drawCrop();
+},{passive:true});
+document.addEventListener('touchend',()=>{cropDrag=false;});
+
+function getCropData(sz){
+  const tmp=document.createElement('canvas'); tmp.width=tmp.height=sz;
+  const tc=tmp.getContext('2d');
+  const{sx,sy,sw,sh}=getCropRect();
+  tc.drawImage(srcImg,
+    Math.max(0,sx),Math.max(0,sy),
+    Math.min(srcImg.width-Math.max(0,sx),sw),
+    Math.min(srcImg.height-Math.max(0,sy),sh),
+    0,0,sz,sz);
+  return tc.getImageData(0,0,sz,sz);
+}
+
+document.getElementById('colorRow').addEventListener('click',e=>{
+  const sw=e.target.closest('.sw'); if(!sw) return;
+  document.querySelectorAll('.sw').forEach(s=>s.classList.remove('sel'));
+  sw.classList.add('sel'); threadColor=sw.dataset.c;
+});
+document.getElementById('customColor').addEventListener('input',function(){
+  threadColor=this.value;
+  document.querySelectorAll('.sw').forEach(s=>s.classList.remove('sel'));
+});
+document.getElementById('nailRow').addEventListener('click',()=>{
+  showNails=!showNails;
+  document.getElementById('nailTb').classList.toggle('on',showNails);
+});
+document.getElementById('invRow').addEventListener('click',()=>{
+  invertMode=!invertMode;
+  document.getElementById('invTb').classList.toggle('on',invertMode);
+});
+document.getElementById('adaptRow').addEventListener('click',()=>{
+  adaptiveMode=!adaptiveMode;
+  document.getElementById('adaptTb').classList.toggle('on',adaptiveMode);
+});
+
+function setStatus(m,c=''){document.getElementById('slog').innerHTML=`<span class="${c}">${m}</span>`;}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function hexRgb(h){return{r:parseInt(h.slice(1,3),16),g:parseInt(h.slice(3,5),16),b:parseInt(h.slice(5,7),16)};}
+
+// ═══════════════════════════════════════════════════════════════
+// BRESENHAM
+// ═══════════════════════════════════════════════════════════════
+function bresenhamXY(x0,y0,x1,y1){
+  const xs=[],ys=[];
+  x0=x0|0; y0=y0|0; x1=x1|0; y1=y1|0;
+  let dx=Math.abs(x1-x0), dy=-Math.abs(y1-y0);
+  let sx=x0<x1?1:-1, sy=y0<y1?1:-1, err=dx+dy;
+  for(;;){
+    xs.push(x0); ys.push(y0);
+    if(x0===x1&&y0===y1) break;
+    const e2=err<<1;
+    if(e2>=dy){err+=dy;x0+=sx;}
+    if(e2<=dx){err+=dx;y0+=sy;}
+  }
+  return{xs,ys};
+}
+
+// ═══════════════════════════════════════════════════════════════
+// GAUSSIAN BLUR
+// ═══════════════════════════════════════════════════════════════
+function gaussianBlur(data, W, sigma){
+  const k=Math.ceil(sigma*3); const size=2*k+1;
+  const kernel=new Float32Array(size);
+  let sum=0;
+  for(let i=0;i<size;i++){
+    kernel[i]=Math.exp(-0.5*((i-k)/sigma)**2);
+    sum+=kernel[i];
+  }
+  for(let i=0;i<size;i++) kernel[i]/=sum;
+  const tmp=new Float32Array(W*W);
+  // horizontal pass
+  for(let y=0;y<W;y++){
+    for(let x=0;x<W;x++){
+      let v=0;
+      for(let ki=0;ki<size;ki++){
+        const xi=Math.max(0,Math.min(W-1,x+ki-k));
+        v+=data[y*W+xi]*kernel[ki];
+      }
+      tmp[y*W+x]=v;
+    }
+  }
+  // vertical pass
+  const out=new Float32Array(W*W);
+  for(let x=0;x<W;x++){
+    for(let y=0;y<W;y++){
+      let v=0;
+      for(let ki=0;ki<size;ki++){
+        const yi=Math.max(0,Math.min(W-1,y+ki-k));
+        v+=tmp[yi*W+x]*kernel[ki];
+      }
+      out[y*W+x]=v;
+    }
+  }
+  return out;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// KENAR HARİTASI — Sobel
+// ═══════════════════════════════════════════════════════════════
+function sobelEdge(gray, W){
+  const edges=new Float32Array(W*W);
+  for(let y=1;y<W-1;y++){
+    for(let x=1;x<W-1;x++){
+      const gx= -gray[(y-1)*W+(x-1)] + gray[(y-1)*W+(x+1)]
+               - 2*gray[y*W+(x-1)]   + 2*gray[y*W+(x+1)]
+               - gray[(y+1)*W+(x-1)] + gray[(y+1)*W+(x+1)];
+      const gy= -gray[(y-1)*W+(x-1)] - 2*gray[(y-1)*W+x] - gray[(y-1)*W+(x+1)]
+               + gray[(y+1)*W+(x-1)] + 2*gray[(y+1)*W+x] + gray[(y+1)*W+(x+1)];
+      edges[y*W+x]=Math.min(1, Math.sqrt(gx*gx+gy*gy)/2);
+    }
+  }
+  // Normalize
+  let maxE=0;
+  for(let i=0;i<W*W;i++) if(edges[i]>maxE) maxE=edges[i];
+  if(maxE>0) for(let i=0;i<W*W;i++) edges[i]/=maxE;
+  return edges;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ADAPTIVE LINE WEIGHT
+// İlerleme arttıkça line weight azalır → ince detay korunur
+// ═══════════════════════════════════════════════════════════════
+function getAdaptiveWeight(step, maxSteps, baseWeight){
+  if(!adaptiveMode) return baseWeight;
+  const t=step/maxSteps;
+  if(t<0.30) return baseWeight;
+  if(t<0.70) return baseWeight*(1-(t-0.30)/0.40*0.20);
+  return baseWeight*(0.80-(t-0.70)/0.30*0.20);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SKOR FONKSİYONU
+//
+//  ⚠️ HALKA SORUNUNUN KÖKÜ BURADAYDI.
+//  'sqrt' ve 'squared' modları UZUNLUĞU ödüllendirir; uzun kirişler
+//  merkezden geçtiği için merkez sürekli seçilir ve üst üste binen
+//  kirişler eş-merkezli HALKA deseni üretir.
+//
+//  'mean' (total/len) = hattın ORTALAMA karanlığı. Uzunluk yanlılığı
+//  YOK. Varsayılan budur ve halkayı kökten çözer.
+// ═══════════════════════════════════════════════════════════════
+function computeScore(total, len, scoreMode){
+  if(len===0) return -1;
+  switch(scoreMode){
+    case 'mean':    return total/len;                            // ✅ halka önleyici (varsayılan)
+    case 'sqrt':    return total/Math.sqrt(len);                 // dengeli ama merkez ağır
+    case 'squared': return total/Math.sqrt(len) * (total/len);   // kontur, halka riskli
+    default:        return total/len;
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ANA ALGORİTMA
+// ═══════════════════════════════════════════════════════════════
+async function run(){
+  if(!srcImg||running) return;
+  running=true; document.getElementById('runBtn').disabled=true;
+  const t0=performance.now();
+
+  const MAX_LINES  = parseInt(document.getElementById('maxLines').value);
+  const LINE_WEIGHT= parseInt(document.getElementById('lineWeight').value);
+  const MIN_DIST   = parseInt(document.getElementById('minDist').value);
+  const MIN_LOOP   = parseInt(document.getElementById('minLoop').value);
+  const MIN_SCORE  = parseInt(document.getElementById('minScore').value); // ⭐ durma eşiği (0-255 ortalama karanlık)
+  const outSz      = parseInt(document.getElementById('outputSize').value);
+  const CENTER_PEN = parseInt(document.getElementById('centerPen').value)/100; // 0..1
+  const CENTER_RAD = parseInt(document.getElementById('centerRad').value)/100; // 0.15..0.80
+  const prepMode   = document.getElementById('prepMode').value;
+  const edgeMode   = document.getElementById('edgeMode').value;
+  const scoreMode  = document.getElementById('scoreMode').value;
+
+  // Info panel güncelle
+  document.getElementById('infoScore').textContent=scoreMode;
+  document.getElementById('infoPrep').textContent=prepMode;
+  document.getElementById('infoEdge').textContent=edgeMode;
+  document.getElementById('infoAdapt').textContent=adaptiveMode?'Açık':'Kapalı';
+
+  const pxPerMm=outSz/DIAM_MM;
+  mainCanvas.width=mainCanvas.height=outSz;
+  previewCanvas.width=previewCanvas.height=outSz;
+  document.getElementById('hint').classList.add('hide');
+  const pbar=document.getElementById('pbar'), pfil=document.getElementById('pfill');
+  pbar.classList.add('on');
+
+  setStatus('Görüntü işleniyor…','warn');
+  await sleep(10);
+
+  // ── 1. Çalışma boyutu ─────────────────────────────────────
+  const W=500;
+  document.getElementById('infoW').textContent=W+'×'+W;
+  const imgD=getCropData(W);
+  const cx=W/2, cy=W/2, cr=W/2-1;
+
+  // ── 2. Ham Gri ─────────────────────────────────────────────
+  const rawGray=new Float32Array(W*W);
+  for(let y=0;y<W;y++) for(let x=0;x<W;x++){
+    const i=(y*W+x)*4;
+    rawGray[y*W+x]=(0.299*imgD.data[i]+0.587*imgD.data[i+1]+0.114*imgD.data[i+2])/255;
+  }
+
+  setStatus('Histogram germe + ön işleme…','warn');
+  await sleep(10);
+
+  // ── 3. Global Histogram Germe ─────────────────────────────
+  const inCirclePx=[];
+  for(let y=0;y<W;y++) for(let x=0;x<W;x++){
+    const dx=x-cx,dy=y-cy;
+    if(dx*dx+dy*dy<=cr*cr) inCirclePx.push(rawGray[y*W+x]);
+  }
+  inCirclePx.sort((a,b)=>a-b);
+  const p2 =inCirclePx[Math.floor(inCirclePx.length*0.005)]; // 0.5%
+  const p98=inCirclePx[Math.floor(inCirclePx.length*0.995)]; // 99.5%
+  const gR =Math.max(0.01,p98-p2);
+
+  const normGray=new Float32Array(W*W);
+  for(let i=0;i<W*W;i++){
+    normGray[i]=Math.max(0,Math.min(1,(rawGray[i]-p2)/gR));
+  }
+
+  // ── 4. CLAHE — Lokal Kontrast Eşitleme ────────────────────
+  setStatus('CLAHE (lokal kontrast)…','warn');
+  await sleep(5);
+
+  function applyCLAHE(src, W, tileSize, clipLimit){
+    const out=new Float32Array(W*W);
+    const tilesX=Math.ceil(W/tileSize);
+    const tilesY=Math.ceil(W/tileSize);
+    const BINS=64;
+
+    const cdfs=[];
+    for(let ty=0;ty<tilesY;ty++){
+      cdfs.push([]);
+      for(let tx=0;tx<tilesX;tx++){
+        const hist=new Float32Array(BINS);
+        let count=0;
+        const x0=tx*tileSize, y0=ty*tileSize;
+        const x1=Math.min(x0+tileSize,W), y1=Math.min(y0+tileSize,W);
+        for(let y=y0;y<y1;y++) for(let x=x0;x<x1;x++){
+          const b=Math.min(BINS-1,Math.floor(src[y*W+x]*BINS));
+          hist[b]++; count++;
+        }
+        const clip=clipLimit*count/BINS;
+        let excess=0;
+        for(let b=0;b<BINS;b++){ if(hist[b]>clip){ excess+=hist[b]-clip; hist[b]=clip; } }
+        const add=excess/BINS;
+        for(let b=0;b<BINS;b++) hist[b]+=add;
+        const cdf=new Float32Array(BINS);
+        cdf[0]=hist[0];
+        for(let b=1;b<BINS;b++) cdf[b]=cdf[b-1]+hist[b];
+        const cdfMin=cdf[0], cdfMax=cdf[BINS-1];
+        const norm=Math.max(1,cdfMax-cdfMin);
+        for(let b=0;b<BINS;b++) cdf[b]=(cdf[b]-cdfMin)/norm;
+        cdfs[ty].push(cdf);
+      }
+    }
+
+    for(let y=0;y<W;y++){
+      for(let x=0;x<W;x++){
+        const v=src[y*W+x];
+        const bin=Math.min(BINS-1,Math.floor(v*BINS));
+        const fx=(x-tileSize/2)/tileSize;
+        const fy=(y-tileSize/2)/tileSize;
+        const tx0=Math.max(0,Math.floor(fx));
+        const ty0=Math.max(0,Math.floor(fy));
+        const tx1=Math.min(tilesX-1,tx0+1);
+        const ty1=Math.min(tilesY-1,ty0+1);
+        const wx=Math.max(0,Math.min(1,fx-tx0));
+        const wy=Math.max(0,Math.min(1,fy-ty0));
+        const v00=cdfs[ty0][tx0][bin];
+        const v10=cdfs[ty0][tx1][bin];
+        const v01=cdfs[ty1][tx0][bin];
+        const v11=cdfs[ty1][tx1][bin];
+        out[y*W+x]=(1-wy)*((1-wx)*v00+wx*v10)+wy*((1-wx)*v01+wx*v11);
+      }
+    }
+    return out;
+  }
+
+  const claheGray=applyCLAHE(normGray, W, Math.floor(W/8), 3.0);
+
+  // ── 5. Gaussian Blur (sigma=0.8) ──────────────────────────
+  setStatus('Gaussian blur…','warn');
+  await sleep(5);
+  const blurredGray=gaussianBlur(claheGray,W,0.8);
+
+  // ── 6. Kenar haritası (Sobel) ─────────────────────────────
+  setStatus('Kenar analizi (Sobel)…','warn');
+  await sleep(5);
+  const edgeMap=sobelEdge(blurredGray,W);
+
+  const edgeBoost={off:1.0, light:1.2, medium:1.4, strong:1.8}[edgeMode];
+
+  // ── 7. Error dizisi ────────────────────────────────────────
+  const WHITE_THRESH = 0.95;
+
+  const error=new Uint8Array(W*W);
+
+  for(let y=0;y<W;y++){
+    for(let x=0;x<W;x++){
+      const idx=y*W+x;
+      const dx=x-cx, dy=y-cy;
+      const inCircle=(dx*dx+dy*dy<=cr*cr);
+      if(!inCircle){ error[idx]=0; continue; }
+
+      let g=blurredGray[idx];
+      if(g>=WHITE_THRESH){ error[idx]=0; continue; }
+      if(invertMode) g=1-g;
+
+      let gamma=0.85;
+      if(prepMode==='highcontrast') gamma=0.65;
+      if(prepMode==='general') gamma=0.90;
+      g=Math.pow(g,gamma);
+
+      let e=Math.round((1-g)*255);
+
+      const normY=(y-cy)/cr;
+      const normX=(x-cx)/cr;
+
+      if(prepMode==='portrait'){
+        if(normY<0.0 && g<0.35) e=Math.min(e,90);
+        const inFace=(Math.abs(normX)<0.52 && normY>-0.35 && normY<0.60);
+        if(inFace && e>0) e=Math.min(255,Math.round(e*2.0));
+      } else if(prepMode==='highcontrast'){
+        if(e<40) e=0;
+        else if(e>180) e=255;
+      }
+
+      const edge=edgeMap[idx];
+      if(edge>0.15 && edgeBoost>1.0){
+        e=Math.min(255, Math.round(e*(1.0+edge*(edgeBoost-1.0))));
+      }
+
+      error[idx]=e;
+    }
+  }
+
+  // ── 8. Çivi koordinatları ─────────────────────────────────
+  const nailX=new Int16Array(NAILS), nailY=new Int16Array(NAILS);
+  for(let i=0;i<NAILS;i++){
+    const a=2*Math.PI*i/NAILS-Math.PI/2;
+    nailX[i]=Math.round(cx+cr*Math.cos(a));
+    nailY[i]=Math.round(cy+cr*Math.sin(a));
+  }
+
+  // ── 9. Çizgi önbelleği ────────────────────────────────────
+  setStatus('Çizgi önbelleği…','warn');
+  await sleep(10);
+
+  const lcX=[], lcY=[], lcLen=[];
+  for(let i=0;i<NAILS;i++){
+    lcX.push([]); lcY.push([]); lcLen.push([]);
+    for(let j=0;j<NAILS;j++){
+      if(i===j||Math.min(Math.abs(i-j),NAILS-Math.abs(i-j))<MIN_DIST){
+        lcX[i].push(null); lcY[i].push(null); lcLen[i].push(0);
+        continue;
+      }
+      const{xs,ys}=bresenhamXY(nailX[i],nailY[i],nailX[j],nailY[j]);
+      const fxs=[],fys=[];
+      for(let k=0;k<xs.length;k++){
+        const px=xs[k],py=ys[k];
+        if(px>=0&&px<W&&py>=0&&py<W){
+          const ddx=px-cx,ddy=py-cy;
+          if(ddx*ddx+ddy*ddy<=cr*cr){ fxs.push(px); fys.push(py); }
+        }
+      }
+      lcX[i].push(fxs); lcY[i].push(fys); lcLen[i].push(fxs.length);
+    }
+    if(i%30===0){ setStatus(`Önbellek: %${Math.round(i/NAILS*100)}…`,'warn'); await sleep(0); }
+  }
+
+  // ── 10. Greedy Algoritma ─────────────────────────────────
+  setStatus('Algoritma başlatılıyor…','warn');
+  await sleep(10);
+
+  const seq=[0];
+  const seqW=[];          // her çizginin optimizasyonda kullandığı ağırlık → render birebir eşleşir
+  let cur=0;
+  const recentPins=[];
+
+  // Başlangıç: en yüksek error bölgesine en yakın çivi
+  let maxStartErr=0, bestStart=0;
+  for(let i=0;i<NAILS;i++){
+    let localErr=0;
+    for(let di=-3;di<=3;di++){
+      const xi=Math.max(0,Math.min(W-1,nailX[i]+di));
+      const yi=Math.max(0,Math.min(W-1,nailY[i]));
+      localErr+=error[yi*W+xi];
+    }
+    if(localErr>maxStartErr){ maxStartErr=localErr; bestStart=i; }
+  }
+  seq[0]=bestStart; cur=bestStart;
+
+  for(let step=0;step<MAX_LINES;step++){
+    if(step%100===0){
+      pfil.style.width=((step/MAX_LINES)*100).toFixed(1)+'%';
+      setStatus(`Çiziliyor: ${step}/${MAX_LINES}`,'warn');
+      await sleep(0);
+    }
+
+    const curWeight=Math.round(getAdaptiveWeight(step,MAX_LINES,LINE_WEIGHT));
+
+    let best=-1, bestScore=-1, bestMean=0;
+    for(let j=0;j<NAILS;j++){
+      if(j===cur) continue;
+      if(Math.min(Math.abs(j-cur),NAILS-Math.abs(j-cur))<MIN_DIST) continue;
+      if(recentPins.indexOf(j)!==-1) continue;
+
+      const len=lcLen[cur][j];
+      if(len===0) continue;
+
+      const xs=lcX[cur][j], ys=lcY[cur][j];
+      let total=0;
+      for(let k=0;k<len;k++){
+        total+=error[ys[k]*W+xs[k]];
+      }
+
+      const mean=total/len;                  // hattın gerçek ortalama karanlığı (0-255)
+      let sc=computeScore(total,len,scoreMode);
+
+      // Ayarlanabilir merkez cezası (genelde 0)
+      if(CENTER_PEN>0){
+        const x0=nailX[cur], y0=nailY[cur], x1=nailX[j], y1=nailY[j];
+        const ldx=x1-x0, ldy=y1-y0, ll=Math.sqrt(ldx*ldx+ldy*ldy);
+        if(ll>0){
+          const d=Math.abs((cy-y0)*ldx-(cx-x0)*ldy)/ll;
+          const prox=d/cr;
+          if(prox<CENTER_RAD){
+            const pen=1-prox/CENTER_RAD;
+            sc *= 1 - CENTER_PEN*pen;
+          }
+        }
+      }
+
+      if(sc>bestScore){ bestScore=sc; best=j; bestMean=mean; }
+    }
+
+    // ⭐ DURMA ÖLÇÜTÜ: en iyi çizginin ORTALAMA karanlığı eşiğin altındaysa dur.
+    // Skor moduna bağımsız (her zaman 0-255 ortalama). Kalan düz/boş bölgelere
+    // gereksiz çizgi atılmasını = MERKEZ HALKALARINI engeller.
+    if(best===-1 || bestMean<MIN_SCORE) break;
+
+    // Kazanan çizgiyi error'dan düş
+    const xs=lcX[cur][best], ys=lcY[cur][best], len=lcLen[cur][best];
+    for(let k=0;k<len;k++){
+      const idx=ys[k]*W+xs[k];
+      error[idx]=Math.max(0,error[idx]-curWeight);
+    }
+
+    seq.push(best);
+    seqW.push(curWeight);
+    cur=best;
+    recentPins.push(best);
+    if(recentPins.length>MIN_LOOP) recentPins.shift();
+  }
+
+  nailSeq=seq;
+
+  // ── 11. Residual error hesapla ────────────────────────────
+  let residual=0, total_px=0;
+  for(let y=0;y<W;y++) for(let x=0;x<W;x++){
+    const dx=x-cx,dy=y-cy;
+    if(dx*dx+dy*dy<=cr*cr){ residual+=error[y*W+x]; total_px++; }
+  }
+  const residualNorm=(residual/(total_px*255)*100).toFixed(1);
+
+  // ── 12. Render ────────────────────────────────────────────
+  setStatus('Render…','warn');
+  await sleep(10);
+
+  const Ro=outSz/2, scl=outSz/W;
+  const sNX=new Float32Array(NAILS), sNY=new Float32Array(NAILS);
+  for(let i=0;i<NAILS;i++){ sNX[i]=nailX[i]*scl; sNY[i]=nailY[i]*scl; }
+
+  mainCtx.fillStyle=invertMode?'#000':'#fff';
+  mainCtx.fillRect(0,0,outSz,outSz);
+  mainCtx.save();
+  mainCtx.beginPath();
+  mainCtx.arc(Ro,Ro,Ro-1,0,Math.PI*2);
+  mainCtx.clip();
+
+  const tc=hexRgb(threadColor);
+  const threadPxRender=Math.max(1.0,THREAD_D/DIAM_MM*outSz*1.5);
+
+  mainCtx.lineWidth=threadPxRender;
+  mainCtx.lineCap='round';
+  mainCtx.lineJoin='round';
+  mainCtx.globalCompositeOperation='source-over';
+
+  // ⭐ Her çizgi, optimizasyonda KULLANILAN ağırlığıyla AYNI opaklıkta çizilir
+  // (alpha = curWeight/255). Böylece önizleme, modelin "gördüğü" karartmayla
+  // birebir örtüşür; model fazla-çizim yapıp merkezde halka oluşturmaz.
+  for(let i=0;i<seq.length-1;i++){
+    const a=Math.min(0.6, (seqW[i]||LINE_WEIGHT)/255);
+    mainCtx.strokeStyle=`rgba(${tc.r},${tc.g},${tc.b},${a})`;
+    mainCtx.beginPath();
+    mainCtx.moveTo(sNX[seq[i]],sNY[seq[i]]);
+    mainCtx.lineTo(sNX[seq[i+1]],sNY[seq[i+1]]);
+    mainCtx.stroke();
+  }
+
+  if(showNails){
+    for(let i=0;i<NAILS;i++){
+      mainCtx.beginPath();
+      mainCtx.arc(sNX[i],sNY[i],1.8,0,Math.PI*2);
+      mainCtx.fillStyle='#cc9910';
+      mainCtx.fill();
+    }
+  }
+  mainCtx.restore();
+
+  // ── 13. İstatistik ───────────────────────────────────────
+  const t1=performance.now();
+  let totPx=0;
+  for(let i=0;i<seq.length-1;i++){
+    const dx=sNX[seq[i]]-sNX[seq[i+1]],dy=sNY[seq[i]]-sNY[seq[i+1]];
+    totPx+=Math.sqrt(dx*dx+dy*dy);
+  }
+  const totM=(totPx/pxPerMm/1000).toFixed(1);
+  const quality=Math.max(0,Math.min(100,100-parseFloat(residualNorm)));
+
+  document.getElementById('stL').textContent=seq.length-1;
+  document.getElementById('stM').textContent=totM;
+  document.getElementById('stT').textContent=((t1-t0)/1000).toFixed(1);
+  document.getElementById('stD').textContent=(seq.length/NAILS).toFixed(1);
+  document.getElementById('stErr').textContent=residualNorm+'%';
+  document.getElementById('stP').innerHTML=`Çap: ${(DIAM_MM/10).toFixed(1)}cm<br>İp No.${THREAD_NO} · ${THREAD_D.toFixed(2)}mm<br>Uzunluk: ${totM}m`;
+
+  document.getElementById('qualBar').style.display='block';
+  document.getElementById('qualFill').style.width=quality.toFixed(0)+'%';
+  document.getElementById('qualLabel').textContent=`Kalite: ${quality.toFixed(0)}% · Hata: ${residualNorm}%`;
+
+  const sh=seq.slice(0,60).join('→')+(seq.length>60?'…':'');
+  document.getElementById('seqS').innerHTML='<span>'+sh+'</span>';
+  document.getElementById('seqF').textContent=seq.join(',');
+
+  ['dlPng','dlTxt','dlSvg'].forEach(id=>document.getElementById(id).disabled=false);
+  pbar.classList.remove('on'); pfil.style.width='0%';
+  setStatus(`✓ ${seq.length-1} çizgi · ${totM}m · ${((t1-t0)/1000).toFixed(1)}s · Hata: ${residualNorm}%`,'ok');
+  running=false; document.getElementById('runBtn').disabled=false;
+}
+
+document.getElementById('runBtn').addEventListener('click',run);
+document.getElementById('centerPen').addEventListener('input',function(){
+  document.getElementById('centerPenVal').textContent=this.value;
+});
+document.getElementById('centerRad').addEventListener('input',function(){
+  document.getElementById('centerRadVal').textContent=this.value;
+});
+// Kırpılmış kare PNG indir — Python motoruna temiz girdi
+document.getElementById('dlCrop').addEventListener('click',()=>{
+  if(!srcImg){ alert('Önce fotoğraf yükle'); return; }
+  const sz=1000;
+  const imgData=getCropData(sz);
+  const tmp=document.createElement('canvas');
+  tmp.width=tmp.height=sz;
+  tmp.getContext('2d').putImageData(imgData,0,0);
+  const a=document.createElement('a');
+  a.href=tmp.toDataURL('image/png');
+  a.download='kirpilmis-python-girdi.png';
+  a.click();
+});
+
+// ─── İndirme ──────────────────────────────────────────────────
+document.getElementById('dlPng').addEventListener('click',()=>{
+  const a=document.createElement('a');
+  a.href=mainCanvas.toDataURL('image/png');
+  a.download='string-art-240.png'; a.click();
+});
+document.getElementById('dlTxt').addEventListener('click',()=>{
+  const scoreMode=document.getElementById('scoreMode').value;
+  const prepMode=document.getElementById('prepMode').value;
+  const txt=`String Art — v5.1 (Halka önleyici)\n240 Çivi / 5.08mm / No.${THREAD_NO}\nÇap: ${DIAM_MM.toFixed(0)}mm\nMod: ${prepMode} | Skor: ${scoreMode}\nToplam: ${nailSeq.length-1} çizgi\n\n${nailSeq.join(', ')}`;
+  const a=document.createElement('a');
+  a.href='data:text/plain;charset=utf-8,'+encodeURIComponent(txt);
+  a.download='civi-sira-v5.txt'; a.click();
+});
+document.getElementById('dlSvg').addEventListener('click',()=>{
+  const R=RAD_MM,D=DIAM_MM;
+  const nx=[],ny=[];
+  for(let i=0;i<NAILS;i++){
+    const a=2*Math.PI*i/NAILS-Math.PI/2;
+    nx.push((R+(R-0.3)*Math.cos(a)).toFixed(3));
+    ny.push((R+(R-0.3)*Math.sin(a)).toFixed(3));
+  }
+  const tc=hexRgb(threadColor);
+  const lw=parseInt(document.getElementById('lineWeight').value);
+  const op=Math.min(0.6, lw/255).toFixed(3); // render ile aynı opaklık ölçeği
+  let lines='';
+  for(let i=0;i<nailSeq.length-1;i++){
+    const a=nailSeq[i],b=nailSeq[i+1];
+    lines+=`<line x1="${nx[a]}" y1="${ny[a]}" x2="${nx[b]}" y2="${ny[b]}"/>`;
+  }
+  const svg=`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${D.toFixed(1)}mm" height="${D.toFixed(1)}mm" viewBox="0 0 ${D.toFixed(1)} ${D.toFixed(1)}">\n  <circle cx="${R.toFixed(1)}" cy="${R.toFixed(1)}" r="${R.toFixed(1)}" fill="${invertMode?'black':'white'}"/>\n  <g stroke="rgb(${tc.r},${tc.g},${tc.b})" stroke-opacity="${op}" stroke-width="${THREAD_D.toFixed(3)}" stroke-linecap="round">${lines}</g>\n</svg>`;
+  const a=document.createElement('a');
+  a.href='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+  a.download='string-art-mm-v5.svg'; a.click();
+});
+</script>
+</body>
+</html>
